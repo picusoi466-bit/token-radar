@@ -2,11 +2,13 @@
 //
 // What it does, in order:
 //   1. reads the sealed snapshot (from --input, default /input/snapshot.json),
-//   2. scores every pre-token protocol with the model in lib/model.ts,
+//   2. scores every pre-token protocol with the model in lib/model.ts
+//      (TVL, 7-day change and age with no token — never a name list),
 //   3. writes /output/board.json (the ranked board) and /output/data.js
 //      (the same rows, as a script the dashboard reads),
 //   4. copies dashboard/ and screenshots/ into /output,
-//   5. writes /output/dossier.json with the vendored make.fun library.
+//   5. writes /output/dossier.json with the vendored make.fun library,
+//      last, so the scorer can rebuild it from this /output and compare bytes.
 //
 // Determinism: the board is a pure function of the snapshot and the dossier
 // is a pure function of /output, so two runs write identical bytes. Nothing
