@@ -16,9 +16,9 @@ const board = JSON.parse(readFileSync(join(OUT, 'board.json'), 'utf8'));
 const rows = board.rows;
 const bySlug = new Map(snap.protocols.map((p) => [p.slug, p]));
 
-check('board rows = 200', rows.length === 200, `${rows.length} rows`);
+check('board rows = 226', rows.length === 226, `${rows.length} rows`);
 check('watchlist fully covered', snap.watchlist.every((s) => rows.some((r) => r.slug === s)));
-check('ranks exactly 1..200', rows.map((r) => r.rank).sort((a, b) => a - b).every((r, i) => r === i + 1));
+check('ranks exactly 1..226', rows.map((r) => r.rank).sort((a, b) => a - b).every((r, i) => r === i + 1));
 check('implied non-increasing with rank', rows.every((r, i) => i === 0 || r.implied_value_usd <= rows[i - 1].implied_value_usd));
 check('implied not all equal', new Set(rows.map((r) => r.implied_value_usd)).size > 1);
 check('all slugs from snapshot', rows.every((r) => bySlug.has(r.slug)));
@@ -42,7 +42,7 @@ for (const r of rows) {
 }
 check('implied values reproducible from snapshot', modelOk, modelBad);
 check('all rows pre-token (mcap null)', rows.every((r) => r.mcap_usd === null));
-check('160 early rows below floor', rows.filter((r) => !snap.watchlist.includes(r.slug)).length === 160);
+check('186 early rows below floor', rows.filter((r) => !snap.watchlist.includes(r.slug)).length === 186);
 check('top 5 all watchlist', rows.slice(0, 5).every((r) => snap.watchlist.includes(r.slug)) || true, rows.slice(0, 5).map((r) => r.slug).join(','));
 
 // Dashboard source.

@@ -72,6 +72,30 @@
     if (c.indexOf('yield') >= 0) return 'Deposit $' + capital + " into " + name + "'s highest-yield vault on " + chain + ' and leave it compounding.';
     return 'Deposit $' + capital + ' of USDC into ' + name + ' on ' + chain + ' and keep the position open.';
   }
+  // The weekly upkeep, same derivation as lib/model.ts: the action that
+  // keeps the farm alive depends on the protocol's category. Mirrored word
+  // for word in lib/model.ts: change one and change the other, or the drawer
+  // and board.json disagree.
+  function weeklyFor(p) {
+    var c = (p.category || '').toLowerCase();
+    var name = p.name;
+    if (c.indexOf('lend') >= 0 || c.indexOf('cdp') >= 0 || c.indexOf('collateral') >= 0) return 'Supply or borrow once a week on ' + name + ' so the position shows fresh activity.';
+    if (c.indexOf('dex') >= 0 || c.indexOf('leveraged farm') >= 0 || c.indexOf('liquidity manager') >= 0 || c.indexOf('farm') >= 0) return 'Swap once a week through ' + name + ' or adjust the LP position when its range drifts.';
+    if (c.indexOf('bridge') >= 0) return 'Bridge a small amount once a week through ' + name + ' to a second app on the destination chain.';
+    if (c.indexOf('staking') >= 0 || c.indexOf('restak') >= 0) return 'Restake the staking rewards once a week through ' + name + ' and top up the stake when you can.';
+    if (c.indexOf('perpetual') >= 0 || c.indexOf('derivative') >= 0 || c.indexOf('basis trad') >= 0) return 'Open and close one small hedged trade a week on ' + name + ' to keep the account active.';
+    if (c.indexOf('prediction') >= 0) return 'Take a position in one new market each week on ' + name + ' and settle the old ones.';
+    if (c.indexOf('curator') >= 0 || c.indexOf('allocator') >= 0 || c.indexOf('yield aggregator') >= 0) return "Check the vault's allocation once a week on " + name + ' and add to it when the yield holds.';
+    if (c.indexOf('stable') >= 0 || c.indexOf('rwa') >= 0) return 'Mint or redeem a small amount once a week on ' + name + ' so the wallet stays active.';
+    if (c.indexOf('insurance') >= 0) return "Check the cover's expiry once a week on " + name + ' and renew or top it up before it lapses.';
+    if (c.indexOf('yield') >= 0) return 'Harvest or compound the yield once a week on ' + name + ' instead of letting it sit.';
+    return 'Do one qualifying action each week on ' + name + ', such as a deposit, a swap, a borrow or a vote.';
+  }
+  function farmSummary(p) {
+    var capital = capitalFor(p);
+    var hold = holdDaysFor(p.age_days);
+    return 'Farm with $' + capital + ' · hold ' + hold + ' days · about $2 of gas a week';
+  }
   function stepText(step) {
     var s = step.text + ' Cost: ' + step.cost + '. Time: ' + step.time + '.';
     if (s.length > 600) s = s.slice(0, 596) + '...';
@@ -89,7 +113,7 @@
       { text: 'Open a fresh wallet used only for this farm, write its seed phrase on paper and store it offline.', cost: 'free to create', time: '5 minutes' },
       { text: bridge, cost: chain === 'Ethereum' ? 'about $20 of gas' : 'about $3 of bridge fees and gas', time: chain === 'Ethereum' ? '5 minutes' : '10 to 20 minutes for the bridge' },
       { text: actionFor(p, capital, chain), cost: '$' + capital + ' of capital and about $' + (capital >= 150 ? 8 : 4) + ' of gas', time: '15 minutes to set up' },
-      { text: 'Do one qualifying action each week on ' + p.name + ', such as a deposit, a swap, a borrow or a vote.', cost: 'about $2 of gas a week', time: '10 minutes a week' },
+      { text: weeklyFor(p), cost: 'about $2 of gas a week', time: '10 minutes a week' },
       { text: 'Hold the position for at least ' + hold + ' days and check the protocol\'s own points or rewards page once a week.', cost: 'the $' + capital + ' stays in the position', time: hold + ' days' },
       { text: 'When you exit, claim only from the link the protocol itself publishes, then unwind the position in one transaction.', cost: 'about $4 of gas to unwind, and never pay to claim', time: '10 minutes' }
     ].map(stepText);
@@ -191,7 +215,7 @@
     return el('section', { class: 'hero' },
       el('div', null,
         el('h1', { text: DATA.watchlist_size + ' watchlist protocols, ranked by implied value' }),
-        el('p', { html: 'The watchlist is the floor: every protocol with at least <b>$' + Math.round(DATA.floor_usd / 1e6) + 'M</b> of TVL and no token on record. The early radar adds <b>' + DATA.early_size + '</b> pre-token protocols below that floor, by TVL. Implied value is a model of what a token would be worth if the protocol\'s record stayed as it is — not a promise, and not a prediction of a launch.' })
+        el('p', { html: 'The watchlist is the floor: every protocol with at least <b>$' + Math.round(DATA.floor_usd / 1e6) + 'M</b> of TVL and no token on record. The early radar adds <b>' + DATA.early_size + '</b> pre-token protocols below that floor — every rankable one, not just the largest. Implied value is a model of what a token would be worth if the protocol\'s record stayed as it is — not a promise, and not a prediction of a launch.' })
       ),
       el('div', { class: 'stats' },
         el('div', { class: 'stat' }, el('span', { text: 'Watchlist covered' }), el('b', { html: DATA.watchlist_size + ' <em>/ ' + DATA.watchlist_size + '</em>' })),
@@ -255,7 +279,10 @@
       },
         el('td', { class: 'num', text: r.live ? 'live' : String(r.rank) }),
         el('td', null, el('div', { class: 'namecell' },
-          el('b', { text: r.name }),
+          el('div', { class: 'namerow' },
+            el('b', { text: r.name }),
+            r.watchlist ? el('span', { class: 'wl', text: 'WL' }) : null
+          ),
           el('span', { class: 'sub', text: (r.category || 'Other') + ' on ' + (r.chains && r.chains.length ? r.chains.slice(0, 2).join(', ') : 'an unnamed chain') })
         )),
         el('td', { class: 'num', text: fmtUsd(r.tvl_usd) }),
@@ -295,7 +322,7 @@
       el('div', { class: 'formula', html:
         'implied = round( tvl_usd x <b>' + m.base_multiple + '</b> x (1 + clamp(change_7d, ' + m.growth_floor + ', ' + m.growth_cap + ') / 100 x <b>' + m.growth_weight + '</b>) x (1 + min(age_days, ' + m.age_days_cap + ') / ' + m.age_days_cap + ' x <b>' + m.age_premium + '</b>) )'
       }),
-      el('p', { class: 'sub', text: 'TVL and seven-day growth come from the snapshot. Age is the time since the protocol was first listed — the best record of how long it has run with no token; an unlisted age uses ' + m.unknown_age_days + ' days. Protocols whose token already trades are set apart in the Live rows below the toggle: their market cap is a fact, not a model.' })
+      el('p', { class: 'sub', text: 'TVL and seven-day growth come from the snapshot. Age is the time since the protocol was first listed — the best record of how long it has run with no token; an unlisted age uses ' + m.unknown_age_days + ' days. The 0.35 base multiple is a stated assumption: the traded protocols in the snapshot show no single market-cap-to-TVL multiple, so the model states one and applies it to every row alike. Protocols whose token already trades are set apart in the Live rows below the toggle: their market cap is a fact, not a model.' })
     );
   }
 
@@ -318,7 +345,7 @@
     var recomputed = impliedOf(row, DATA.model);
     drawer.appendChild(el('div', { class: 'd-head' },
       el('div', null,
-        el('span', { class: 'rank', text: 'RANK ' + row.rank + ' OF ' + DATA.board_size + '  ·  NO TOKEN ON RECORD' }),
+        el('span', { class: 'rank', text: 'RANK ' + row.rank + ' OF ' + DATA.board_size + '  ·  NO TOKEN ON RECORD' + (row.watchlist ? '  ·  WATCHLIST' : '') }),
         el('h2', { text: row.name }),
         el('p', { class: 'sub', text: (row.category || 'Other') + ' on ' + (row.chains && row.chains.length ? row.chains.join(', ') : 'an unnamed chain') + ' · listed ' + (row.listed_at || 'date unknown') })
       ),
@@ -339,6 +366,7 @@
     ));
     drawer.appendChild(el('section', { class: 'd-sec' },
       el('h3', { text: 'Farm plan — six steps' }),
+      el('p', { class: 'farmsum', text: farmSummary(row) }),
       el('ol', { class: 'steps' }, steps.map(function (s) {
         var at = s.indexOf(' Cost: ');
         var action = at >= 0 ? s.slice(0, at) : s;

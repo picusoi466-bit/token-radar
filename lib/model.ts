@@ -1,10 +1,15 @@
 // Token Radar model: snapshot in, ranked board out.
 //
 // The board ranks pre-token protocols only. Every slug on the snapshot's
-// watchlist is covered, plus the 160 pre-token protocols below the watchlist
-// floor with the most TVL. Protocols whose token already trades are never
-// ranked here: the dashboard shows them in a separate Live view with their
-// market cap, the market's own number, not a model's.
+// watchlist is covered, plus every rankable pre-token protocol below the
+// watchlist floor — the whole early radar, not just the largest few. A
+// protocol above the floor that the watchlist leaves out is never ranked:
+// the list leaves a protocol out when it is a wrapped, staked or bridged
+// product of a token that already trades (WBTC, Binance staked ETH, USDT0
+// and the like), and ranking one of those as a launch that is still to come
+// would be wrong. Protocols whose token already trades are never ranked
+// here: the dashboard shows them in a separate Live view with their market
+// cap, the market's own number, not a model's.
 //
 // Implied value is one function of the snapshot's own figures, the same for
 // every protocol. No name is ever special-cased:
@@ -20,6 +25,14 @@
 // token, the best record of a launch that is still to come. A protocol that
 // is big, growing and long-lived scores highest. The result is an estimate,
 // never a price, and the dashboard prints the formula beside every row.
+//
+// The 0.35 base multiple is a stated assumption, not a market reading: the
+// snapshot carries circulating market caps for the protocols whose tokens
+// already trade, and their median market-cap-to-TVL ratio is 0.08 with a
+// spread from 0.03 to 0.28 across categories, so no single multiple can be
+// read off the traded set and pretended to be the market's. What the
+// snapshot does fix is the ranking: the multiple is one constant for every
+// row, so it scales every implied value alike and never moves a rank.
 
 /** One protocol as the sealed snapshot records it: exactly ten fields. */
 export interface SnapshotProtocol {
@@ -66,10 +79,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label, shown in the dashboard header. */
-export const MODEL_VERSION = 'radar-2';
-
-/** Pre-token rows below the watchlist floor the board carries, by TVL. */
-export const EARLY_ROWS = 160;
+export const MODEL_VERSION = 'radar-3';
 
 /** Live-token protocols the dashboard's Live view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -122,6 +132,7 @@ export interface RadarRow {
   implied_value_usd: number;
   growth_multiplier: number;
   age_multiplier: number;
+  watchlist: boolean;
 }
 
 /** A live-token protocol for the dashboard's Live view. */
@@ -209,7 +220,7 @@ function bySlug(protocols: SnapshotProtocol[]): Map<string, SnapshotProtocol> {
 
 const round4 = (n: number): number => Math.round(n * 1e4) / 1e4;
 
-/** The board: watchlist first, then the early radar, ranked by implied value. */
+/** The board: watchlist first, then the whole early radar, ranked by implied value. */
 export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): BoardRow[] {
   const index = bySlug(snapshot.protocols);
   const chosen = new Map<string, SnapshotProtocol>();
@@ -217,10 +228,12 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
     const p = index.get(slug);
     if (p !== undefined) chosen.set(slug, p);
   }
+  // Every rankable protocol below the floor, not just the largest few: the
+  // early radar exists to find the small ones too, and cutting it at 160
+  // by TVL hid 26 real pre-token protocols with $5M to $7M of TVL.
   const early = snapshot.protocols
     .filter((p) => !chosen.has(p.slug) && isRankable(p) && p.tvl_usd < snapshot.floor_usd)
-    .sort((a, b) => b.tvl_usd - a.tvl_usd || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
-    .slice(0, EARLY_ROWS);
+    .sort((a, b) => b.tvl_usd - a.tvl_usd || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
   for (const p of early) chosen.set(p.slug, p);
 
   const scored = [...chosen.values()].map((p) => {
@@ -320,6 +333,45 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   return `Deposit $${capital} of USDC into ${name} on ${chain} and keep the position open.`;
 }
 
+/** The weekly upkeep for a protocol's category: the action that keeps the farm alive.
+ * Mirrored word for word in dashboard/app.js, which rebuilds the plan in the
+ * page: change one and change the other, or the drawer and board.json disagree. */
+function weeklyFor(p: SnapshotProtocol): string {
+  const c = (p.category ?? '').toLowerCase();
+  const name = p.name;
+  if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) {
+    return `Supply or borrow once a week on ${name} so the position shows fresh activity.`;
+  }
+  if (c.includes('dex') || c.includes('leveraged farm') || c.includes('liquidity manager') || c.includes('farm')) {
+    return `Swap once a week through ${name} or adjust the LP position when its range drifts.`;
+  }
+  if (c.includes('bridge')) {
+    return `Bridge a small amount once a week through ${name} to a second app on the destination chain.`;
+  }
+  if (c.includes('staking') || c.includes('restak')) {
+    return `Restake the staking rewards once a week through ${name} and top up the stake when you can.`;
+  }
+  if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trad')) {
+    return `Open and close one small hedged trade a week on ${name} to keep the account active.`;
+  }
+  if (c.includes('prediction')) {
+    return `Take a position in one new market each week on ${name} and settle the old ones.`;
+  }
+  if (c.includes('curator') || c.includes('allocator') || c.includes('yield aggregator')) {
+    return `Check the vault's allocation once a week on ${name} and add to it when the yield holds.`;
+  }
+  if (c.includes('stable') || c.includes('rwa')) {
+    return `Mint or redeem a small amount once a week on ${name} so the wallet stays active.`;
+  }
+  if (c.includes('insurance')) {
+    return `Check the cover's expiry once a week on ${name} and renew or top it up before it lapses.`;
+  }
+  if (c.includes('yield')) {
+    return `Harvest or compound the yield once a week on ${name} instead of letting it sit.`;
+  }
+  return `Do one qualifying action each week on ${name}, such as a deposit, a swap, a borrow or a vote.`;
+}
+
 /**
  * A protocol's farm plan: six steps, each an action with a cost and a time.
  * Derived from the protocol's own record (category, chains, TVL, age) only.
@@ -349,7 +401,7 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
       time: '15 minutes to set up',
     },
     {
-      text: `Do one qualifying action each week on ${p.name}, such as a deposit, a swap, a borrow or a vote.`,
+      text: weeklyFor(p),
       cost: 'about $2 of gas a week',
       time: '10 minutes a week',
     },
@@ -384,7 +436,7 @@ export function liveRows(snapshot: Snapshot): LiveRow[] {
 }
 
 /** A board row's compact form for data.js; the farm plan is rebuilt in the page. */
-export function radarRow(row: BoardRow): RadarRow {
+export function radarRow(row: BoardRow, isWatchlist: boolean): RadarRow {
   return {
     rank: row.rank,
     slug: row.slug,
@@ -399,6 +451,7 @@ export function radarRow(row: BoardRow): RadarRow {
     implied_value_usd: row.implied_value_usd,
     growth_multiplier: row.model.growth_multiplier,
     age_multiplier: row.model.age_multiplier,
+    watchlist: isWatchlist,
   };
 }
 
@@ -417,7 +470,7 @@ export function buildRadar(snapshot: Snapshot, model: ModelConstants = MODEL): {
     board_size: board.length,
     early_size: early,
     live_size: live.length,
-    rows: board.map(radarRow),
+    rows: board.map((r) => radarRow(r, snapshot.watchlist.includes(r.slug))),
     live,
   };
   return { board, radar };
