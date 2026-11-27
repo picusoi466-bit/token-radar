@@ -6,8 +6,8 @@
 //      (TVL, 7-day change and age with no token — never a name list),
 //   3. writes /output/board.json (the ranked board, 226 rows: all 40
 //      watchlist protocols plus all 186 rankable pre-token protocols below
-//      the $50M floor) and /output/data.js (the same rows, as a script the
-//      dashboard reads),
+//      the $50M floor — the whole early radar, not a top-160 cut) and
+//      /output/data.js (the same rows, as a script the dashboard reads),
 //   4. copies dashboard/ and screenshots/ into /output,
 //   5. writes /output/dossier.json with the vendored make.fun library,
 //      last, so the scorer can rebuild it from this /output and compare bytes.
